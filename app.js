@@ -42,11 +42,11 @@ const TPL = {
   legs: [['legext', 4, 11], ['legcurl', 4, 11], ['goblet', 3, 10], ['rdl', 3, 10], ['thrustsm', 3, 15], ['calfdb', 4, 16]],
   upper: [['lat', 3, 10], ['fly', 3, 12], ['facepull', 3, 12], ['shrug', 3, 16], ['conc', 3, 10], ['rope', 3, 10], ['plank', 3, 60]],
 };
-const TYPES = { push: ['Push day', 75], pull: ['Pull day', 80], legs: ['Leg day', 80], upper: ['Upper body', 70], run: ['Run', 0], soccer: ['Soccer', 90], bike: ['Bike', 60], rest: ['Rest day', 0] };
-const SHORT = { push: 'Push', pull: 'Pull', legs: 'Legs', upper: 'Upper', run: 'Run', soccer: 'Soccer', bike: 'Bike', rest: 'Rest' };
+const TYPES = { walk: ['Walk', 45], push: ['Push day', 75], pull: ['Pull day', 80], legs: ['Leg day', 80], upper: ['Upper body', 70], run: ['Run', 0], soccer: ['Soccer', 90], bike: ['Bike', 60], rest: ['Rest day', 0] };
+const SHORT = { push: 'Push', pull: 'Pull', legs: 'Legs', upper: 'Upper', run: 'Run', soccer: 'Soccer', bike: 'Bike', walk: 'Walk', rest: 'Rest' };
 const GYM = ['push', 'pull', 'legs', 'upper'];
 const isGym = (t) => GYM.includes(t);
-const PROFILE = { start: null, base: 2400, deficit: 350, protein: 180, unit: 'kg', gymUnit: 'lb', gym: '', protect: [], restSec: 90, week: ['push', 'run', 'pull', 'legs', 'rest', 'run', 'upper'], runs: [4, 6],
+const PROFILE = { start: null, base: 2400, deficit: 200, protein: 180, km: 8, unit: 'kg', gymUnit: 'lb', gym: '', protect: [], restSec: 90, week: ['push', 'run', 'pull', 'legs', 'rest', 'run', 'upper'], runs: [4, 6],
   targets: { chest: 12, shoulders: 8, arms: 14, back: 14, core: 10, glutes: 8, quads: 10, hamstrings: 10, calves: 8 }, goal: { kg: null, fat: null, by: null } };
 
 /* ---------- storage: everything works offline, then syncs ---------- */
@@ -135,6 +135,8 @@ async function pull() {
 const template = (t) => get('template', t)?.ex || TPL[t] || [];
 const workouts = () => all('workout');
 const doneOn = (d) => workouts().filter((w) => w.date === d);
+// A walk never hides or replaces the session planned that day.
+const sess = (d) => { const a = doneOn(d), b = a.filter((w) => w.type !== 'walk'); return b.length || !['rest', 'walk'].includes(planFor(d).type) ? b : a; };
 const isDone = (d, t) => doneOn(d).some((w) => w.type === t || (isGym(t) && w.ex));
 function planFor(d) {
   const o = get('plan', d); if (o) return o;
@@ -221,11 +223,20 @@ const lastF = () => { const f = weights().filter((x) => x.ok); return f.length ?
 const kg = (v, d = 1) => v == null ? '' : (P().unit === 'lb' ? v / LB : v).toFixed(d);
 function burn(d) {
   const w = lastW() || 85, done = doneOn(d), p = planFor(d);
-  const one = (x) => x.type === 'run' ? (x.km || 0) * w * 0.7 : (x.min || minutes(x)) * (x.ex || isGym(x.type) ? 3.3 : 6);
+  const one = (x) => x.type === 'run' ? (x.km || 0) * w * 0.7 : x.type === 'walk' ? (x.km || (x.min || minutes(x)) / 12) * w * 0.5 : (x.min || minutes(x)) * (x.ex || isGym(x.type) ? 3.3 : 6);
   if (done.length) return done.reduce((s, x) => s + one(x), 0);
   return p.type === 'rest' ? 0 : one({ ...p, min: minutes(p) });
 }
-const kcalTarget = (d) => { const p = P(); return Math.round((p.base - p.deficit + burn(d)) / 10) * 10; };
+// Whole-day burn from the watch: resting plus active. Today is completed with your recent averages, then settles on the real number.
+function dayBurn(d) {
+  const m = get('move', d), t = today(); if (!m?.resting) return null;
+  const a = m.active || 0; if (d < t) return { rest: m.resting, act: a, total: m.resting + a };
+  const past = all('move').filter((x) => x.id < d && x.id >= add(d, -14) && x.resting > 900), n = m.at && iso(new Date(m.at)) === d ? new Date(m.at) : new Date(), f = Math.min(1, (n.getHours() + n.getMinutes() / 60) / 24);
+  const r = past.length ? Math.max(m.resting, mean(past.map((x) => x.resting))) : f > 0.25 ? m.resting / f : null; if (!r) return null;
+  const more = past.length ? mean(past.map((x) => x.active || 0)) * (1 - f) : doneOn(d).length ? 0 : burn(d);
+  return { rest: m.resting, act: a, total: r + a + more, est: 1 };
+}
+const kcalTarget = (d) => { const p = P(), b = dayBurn(d); return Math.round(((b ? b.total : p.base + burn(d)) - p.deficit) / 10) * 10; };
 function measured() {
   const t = today(), f = all('food').filter((x) => x.kcal > 800 && x.id < t && x.id >= add(t, -28));
   if (f.length < 14) return { n: f.length };
@@ -238,12 +249,13 @@ function measured() {
 function line(pts, o = {}) {
   if (pts.length < 2) return '<p class="sub">Two or more weigh-ins are needed for a trend.</p>';
   const W = 350, H = 150, R = 48, x0 = at(pts[0][0]).getTime(), x1 = at(pts[pts.length - 1][0]).getTime(), ys = pts.map((p) => p[1]);
-  let lo = Math.min(...ys), hi = Math.max(...ys); const m = Math.max(0.4, (hi - lo) * 0.12); lo -= m; hi += m;
+  const g = o.goal; let lo = Math.min(...ys, g ?? Infinity), hi = Math.max(...ys, g ?? -Infinity); const m = Math.max(0.4, (hi - lo) * 0.12); lo -= m; hi += m;
   const X = (d) => (at(d).getTime() - x0) / (x1 - x0) * (W - R), Y = (v) => 14 + (hi - v) / (hi - lo) * 108;
   const path = pts.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('');
   const lab = (d) => at(d).toLocaleDateString('en-GB', x1 - x0 > 2e10 ? { month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' });
   const e = pts[pts.length - 1];
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label)}"><path d="${path}L${W - R} 126L0 126Z" fill="#3a1706"/><path d="${path}" fill="none" stroke="#FFC400" stroke-width="3" stroke-linejoin="round"/><circle cx="${W - R}" cy="${Y(e[1])}" r="5" fill="#FFC400"/><text x="${W - R + 10}" y="${Y(e[1]) + 5}" font-size="16" font-weight="700" fill="#FFF">${e[1].toFixed(1)}</text><text x="0" y="${Math.max(10, Y(pts[0][1]) - 10)}" font-size="14" font-weight="600" fill="#FFF">${pts[0][1].toFixed(1)}</text><text x="0" y="145" font-size="13" fill="#b9b9c6">${lab(pts[0][0])}</text><text x="${W - R}" y="145" text-anchor="end" font-size="13" fill="#b9b9c6">${lab(e[0])}</text></svg>`;
+  const gy = g == null ? 0 : Y(g), ty = Math.abs(gy - Y(e[1])) < 17 ? Y(e[1]) + (gy >= Y(e[1]) ? 17 : -17) : gy;
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label)}"><path d="${path}L${W - R} 126L0 126Z" fill="#3a1706"/><path d="${path}" fill="none" stroke="#FFC400" stroke-width="3" stroke-linejoin="round"/>${g == null ? '' : `<line x1="0" x2="${W - R}" y1="${gy}" y2="${gy}" stroke="#3ddc68" stroke-width="2" stroke-dasharray="6 5"/><text x="${W - R + 10}" y="${ty + 5}" font-size="14" font-weight="700" fill="#3ddc68">${g.toFixed(1)}</text>`}<circle cx="${W - R}" cy="${Y(e[1])}" r="5" fill="#FFC400"/><text x="${W - R + 10}" y="${Y(e[1]) + 5}" font-size="16" font-weight="700" fill="#FFF">${e[1].toFixed(1)}</text><text x="0" y="${Math.max(10, Math.min(...pts.filter((p) => X(p[0]) < 46).map((p) => Y(p[1]))) - 9)}" font-size="14" font-weight="600" fill="#FFF">${pts[0][1].toFixed(1)}</text><text x="0" y="145" font-size="13" fill="#b9b9c6">${lab(pts[0][0])}</text><text x="${W - R}" y="145" text-anchor="end" font-size="13" fill="#b9b9c6">${lab(e[0])}</text></svg>`;
 }
 function trend(days, key = 'kg') {
   const w = weights().filter((x) => key === 'kg' || x.ok); if (!w.length) return [];
@@ -286,7 +298,7 @@ let picking = null;
 const picker = (l) => `<label class="field" style="margin-top:12px">${l}<select data-c="pick" id="pick"><option value="">Choose an exercise</option>${MG.map((m) => `<optgroup label="${cap(m)}">${Object.entries(LIB).filter(([, e]) => e[1].split(' ')[0] === m).map(([id, e]) => `<option value="${id}">${esc(e[0])}</option>`).join('')}</optgroup>`).join('')}</select></label>`;
 function weekBars() {
   const m = monday(today());
-  return `<div class="week">${[...Array(7)].map((_, i) => { const d = add(m, i), dl = doneOn(d), p = dl.length ? dl[0] : planFor(d), min = dl.length ? dl.reduce((s, w) => s + (w.min || 0), 0) : minutes(p), n = dl.length > 1 ? dl.length + ' done' : p.type === 'run' ? r1(p.km || 0) + ' km' : p.type === 'rest' ? 'Rest' : cap(p.type || 'gym');
+  return `<div class="week">${[...Array(7)].map((_, i) => { const d = add(m, i), dl = sess(d), p = dl.length ? dl[0] : planFor(d), min = dl.length ? dl.reduce((s, w) => s + (w.min || 0), 0) : minutes(p), n = dl.length > 1 ? dl.length + ' done' : p.type === 'run' || (p.type === 'walk' && p.km) ? r1(p.km || 0) + ' km' : p.type === 'rest' ? 'Rest' : cap(p.type || 'gym');
     const c = dl.length || d === today() ? '#FFC400' : p.type === 'run' ? '#a34a00' : p.type === 'rest' ? '#33333d' : '#8f1118';
     return `<div${d === today() ? ' class="tod"' : ''}><span>${min ? Math.round(min) + "'" : ''}</span><i style="height:${Math.max(4, Math.min(110, min * 0.9))}px;background:${c}">${dl.length && min > 25 ? CHECK : ''}</i><span>${n}</span><span>${d === today() ? 'Today' : dn(d)}</span></div>`; }).join('')}</div>`;
 }
@@ -296,7 +308,7 @@ function vToday() {
   const fin = !draft && p.type !== 'rest' && isDone(t, p.type);
   let sub = '', act = '', main = '';
   const nx = next ? 'Next: ' + title(planFor(next)) + ', ' + dn(next) : '';
-  const any = `<div class="sec"><h2>Do something else</h2><div class="tools">${[...GYM, 'run', 'soccer', 'bike'].map((x) => `<button class="chip" data-a="other" data-t="${x}">${SHORT[x]}</button>`).join('')}</div>${manual ? cardio(manual) : ''}</div>`;
+  const any = `<div class="sec"><h2>Do something else</h2><div class="tools">${[...GYM, 'run', 'walk', 'soccer', 'bike'].map((x) => `<button class="chip" data-a="other" data-t="${x}">${SHORT[x]}</button>`).join('')}</div>${manual ? cardio(manual) : ''}</div>`;
   if (fin) { sub = nx; main = any; }
   else if (isGym(type)) {
     const all = session().ex, n = all.reduce((s, e) => s + e.sets.length, 0), k = all.reduce((s, e) => s + e.sets.filter((x) => x.on).length, 0);
@@ -306,16 +318,32 @@ function vToday() {
   } else if (p.type === 'rest') { sub = p.before && pr.start ? 'Your plan starts ' + long(pr.start) : nx || 'Recover well'; main = any; }
   else { sub = p.type === 'run' ? 'About ' + minutes(p) + ' minutes, easy enough to talk' : 'About ' + minutes(p) + ' minutes'; main = `<div class="sec">${cardio(p.type, p.km)}</div>`; }
   const f = get('food', t) || {}, kt = kcalTarget(t);
-  const di = get('diary', t), w8 = trend(56);
+  const di = get('diary', t);
   const bits = di ? [di.caffeine ? di.caffeine + (di.caffeine === 1 ? ' coffee' : ' coffees') : '', di.mood ? 'mood ' + di.mood + ' of 5' : '', di.sore?.length ? di.sore.join(', ') + ' sore' : ''].filter(Boolean).join(', ') : '';
-  return `<header class="hero main"><div><div class="top"><span>${pr.start && t >= pr.start ? `<b class="rd">Round ${workouts().filter((w) => w.date >= pr.start && w.date < t).length + 1}</b>` : ''}${long(t)}</span>${di?.sleep ? `<span class="slept">Slept<b>${di.sleep} h</b></span>` : ''}</div><h1>${fin ? 'Victory' : draft ? TYPES[type][0] : title(p)}</h1><p>${esc(sub)}</p>${act}</div></header>
+  return `<header class="hero main"><div><div class="top"><span>${pr.start && t >= pr.start ? `<b class="rd">Round ${gap(pr.start, t) + 1}</b>` : ''}${long(t)}</span>${di?.sleep ? `<span class="slept">Slept<b>${di.sleep} h</b></span>` : ''}</div><h1>${fin ? 'Victory' : draft ? TYPES[type][0] : title(p)}</h1><p>${esc(sub)}</p>${act}</div></header>
 <div class="page cols"><div>${main}</div><div>
 <section class="sec"><div class="row"><h2>This week</h2><button class="sub" data-go="plan">See plan</button></div>${weekBars()}</section>
-<section class="sec"><div class="row"><h2>Food</h2><span class="sub">${f.at ? 'Last updated: ' + (iso(new Date(f.at)) === t ? new Date(f.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : 'earlier') : 'Nothing yet today'}</span></div>${foodBars(f, pr.protein, kt)}${creatine(di)}</section>
+<section class="sec"><div class="row"><h2>Food</h2><span class="sub">${f.at ? 'Last updated: ' + (iso(new Date(f.at)) === t ? new Date(f.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : 'earlier') : 'Nothing yet today'}</span></div>${foodBars(f, pr.protein, kt)}${burnLine(t)}${creatine(di)}</section>
+${footSec()}
 <button class="dark" data-go="diary"><span><strong>Diary</strong>${esc(bits || 'Nothing logged today')}</span><em>Add entry</em></button>
-<section class="sec"><div class="row"><h2>Weight trend</h2><span class="sub">7-day average, 8 weeks</span></div>${line(w8, { label: 'Weight trend over eight weeks' })}${lastF() ? `<div class="row" style="margin:8px 0 0;font-size:15px"><span><b>${lastF().toFixed(1)}%</b> body fat</span><span><b>${kg(lastW() * (1 - lastF() / 100))} ${P().unit}</b> lean mass</span></div>` : ''}</section></div></div>`;
+${goalSec('kg', 'Weight')}${goalSec('fat', 'Body fat')}${goalSec('lean', 'Lean mass')}</div></div>`;
 }
 let manual = null;
+const goalOf = (k) => { const g = P().goal; return k === 'kg' ? g.kg : k === 'fat' ? g.fat : g.lean || (g.kg && g.fat ? g.kg * (1 - g.fat / 100) : null); };
+// Twelve months, the target line, and how far you have come from your furthest point that year.
+function goalSec(k, name) {
+  const pts = trend(365, k), u = k === 'fat' ? '%' : ' ' + P().unit, G = goalOf(k), g = G == null ? null : k !== 'fat' && P().unit === 'lb' ? G / LB : G, last = pts[pts.length - 1], old = last && gap(last[0], today()) > 7;
+  let bar = '';
+  if (last && g != null) { const now = last[1], ys = pts.map((x) => x[1]), up = k === 'lean', worst = up ? Math.min(...ys) : Math.max(...ys), left = up ? g - now : now - g, hit = left <= 0.05, f = hit ? 1 : Math.max(0, Math.min(1, (now - worst) / (g - worst)));
+    bar = `<div class="gl"><span>Now <b>${now.toFixed(1)}${u}</b></span><span>Target <b>${g.toFixed(1)}${u}</b></span></div><div class="bar${hit ? ' ok' : ''}"><i style="width:${f * 100}%"></i></div><em class="${hit ? 'ok' : ''}">${hit ? 'Target hit' : left.toFixed(1) + u + (up ? ' to gain' : ' to lose')}</em>`; }
+  else if (last) bar = '<p class="msg">Set a target in Coach to see what is missing.</p>';
+  return `<section class="sec goal"><div class="row"><h2>${name}</h2><span class="sub">${old ? 'last measured ' + at(last[0]).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '7-day average, 12 months'}</span></div>${line(pts, { label: name + ' over twelve months', goal: g })}${bar}</section>`;
+}
+function footSec() {
+  const m = get('move', today()), g = P().km, k = m?.km, hit = k >= g;
+  return `<section class="sec goal"><div class="row"><h2>On foot</h2><span class="sub">${m?.steps ? fmt(Math.round(m.steps)) + ' steps' : 'walks and runs'}</span></div><div class="gl"><span>Today <b>${k == null ? 'no data yet' : r1(k) + ' km'}</b></span><span>Target <b>${g} km</b></span></div><div class="bar${hit ? ' ok' : ''}"><i style="width:${Math.min(100, (k || 0) / g * 100)}%"></i></div><em class="${hit ? 'ok' : ''}">${hit ? 'Target hit' : r1(g - (k || 0)) + ' km to go'}</em></section>`;
+}
+const burnLine = (d) => { const b = dayBurn(d), q = P().deficit; return b ? `<p class="msg">Burned so far: ${fmt(Math.round(b.rest))} resting + ${fmt(Math.round(b.act))} active. Your target is the full day, about ${fmt(Math.round(b.total / 10) * 10)}, minus ${q}.</p>` : `<p class="msg">Target is an estimate, minus ${q}, until your watch calories arrive.</p>`; };
 const CREATINE = 5; // grams a day
 // Protein should keep pace with the day. Calories should end close to target, neither over nor far under.
 function foodBars(f, goal, kt) {
@@ -327,16 +355,16 @@ function foodBars(f, goal, kt) {
     + pair('Calories', k || 0, kt, '', k == null ? null : !over && !low, k == null ? 'Nothing yet' : over ? fmt(Math.round(k - kt)) + ' over' : low ? 'Too low' : fmt(Math.max(0, Math.round(kt - k))) + ' left') + '</div>';
 }
 const creatine = (x) => `<button class="crea${x?.creatine ? ' on' : ''}" data-a="creatine" aria-pressed="${!!x?.creatine}"><span class="box">${x?.creatine ? CHECK : ''}</span><b>Creatine</b><span class="sub">${x?.creatine ? 'Taken, ' : ''}${CREATINE} g${x?.creatine ? '' : ' to take'}</span></button>`;
-const title = (p) => p.type === 'run' ? 'Run ' + (p.km || '') + ' km' : TYPES[p.type][0];
+const title = (p) => p.type === 'walk' && p.km ? 'Walk ' + p.km + ' km' : p.type === 'run' ? 'Run ' + (p.km || '') + ' km' : TYPES[p.type][0];
 const cardio = (t, km) => `<h2>Log ${t === 'run' ? 'your run' : t}</h2><div class="two" style="margin-top:12px"><label class="field">Distance, km<input id="c-km" inputmode="decimal" value="${km || ''}"></label><label class="field">Time, minutes<input id="c-min" inputmode="decimal"></label></div><button class="btn" style="margin-top:14px" data-a="cardio" data-t="${t}">Save ${t}</button><p class="msg" role="status">${esc(msg)}</p>`;
 function vPlan() {
-  const t = today(), m = monday(t), rows = (from) => [...Array(7)].map((_, i) => { const d = add(from, i), p = planFor(d), dl = doneOn(d);
-    const what = dl.length ? dl.map((w) => w.type === 'run' ? 'Run ' + w.km + ' km' : w.title || TYPES[w.type]?.[0] || 'Workout').join(', ') : title(p);
+  const t = today(), m = monday(t), rows = (from) => [...Array(7)].map((_, i) => { const d = add(from, i), p = planFor(d), dl = sess(d);
+    const what = dl.length ? dl.map((w) => w.type === 'run' || w.type === 'walk' ? title(w) : w.title || TYPES[w.type]?.[0] || 'Workout').join(', ') : title(p);
     return `<div class="day${d === t ? ' now' : ''}"><span><b>${dn(d)}</b><br><span class="sub">${at(d).getDate()} ${at(d).toLocaleDateString('en-GB', { month: 'short' })}</span></span><span><b>${esc(what)}</b><br><span class="sub">${dl.length ? 'Done, ' + Math.round(dl.reduce((s, w) => s + (w.min || 0), 0)) + ' min' : esc(p.note || (minutes(p) ? minutes(p) + ' min' : ''))}</span></span>${d >= t && !dl.length ? `<select data-c="day" data-d="${d}" id="d${d}" aria-label="Change ${dn(d)}">${Object.keys(TYPES).map((k) => `<option value="${k}"${k === p.type ? ' selected' : ''}>${SHORT[k]}</option>`).join('')}</select>` : '<span></span>'}</div>`; }).join('');
   const rec = workouts().slice().reverse().slice(0, 8);
   return `<header class="hero"><div><div class="top"><span>Plan</span></div><h1 class="mid">${esc(planHead())}</h1><p>Missed sessions move by themselves. Change any day below.</p></div></header><div class="page cols"><div><section class="sec"><h2>This week</h2>${rows(m)}</section></div><div><section class="sec"><h2>Next week</h2>${rows(add(m, 7))}</section><section class="sec"><h2>Recent sessions</h2>${rec.map((w) => `<div class="kv"><span>${dn(w.date)} ${at(w.date).getDate()} ${at(w.date).toLocaleDateString('en-GB', { month: 'short' })}<br><span class="sub">${esc(w.title || title(w))}</span></span><b>${Math.round(w.min || 0)} min<br><span class="sub">${w.ex ? w.ex.reduce((s, e) => s + e.sets.length, 0) + ' sets' : (w.km || 0) + ' km'}</span></b></div>`).join('') || '<p class="sub">Nothing logged yet.</p>'}</section></div></div>`;
 }
-function planHead() { const m = monday(today()), ds = [...Array(7)].map((_, i) => add(m, i)), n = ds.filter((d) => doneOn(d).length).length, k = ds.filter((d) => !doneOn(d).length && d >= today() && planFor(d).type !== 'rest').length; return n + ' done, ' + k + ' to go this week'; }
+function planHead() { const m = monday(today()), ds = [...Array(7)].map((_, i) => add(m, i)), n = ds.filter((d) => sess(d).length).length, k = ds.filter((d) => !sess(d).length && d >= today() && planFor(d).type !== 'rest').length; return n + ' done, ' + k + ' to go this week'; }
 function vDiary() {
   const d = dday || today(), x = get('diary', d) || {}, w = get('weight', d) || {}, f = get('food', d) || {};
   const step = (k, l, u) => `<div class="step"><span>${l}<small>${u}</small></span><button data-a="less" data-k="${k}" aria-label="One less, ${l}">−</button><span class="num">${x[k] || 0}</span><button data-a="more" data-k="${k}" aria-label="One more, ${l}">+</button></div>`;
@@ -419,8 +447,8 @@ function vCoach() {
   const p = P(), m = measured(), w = lastW(), f = lastF(), t = today();
   const inp = (k, l, v, type = 'text') => `<label class="field">${l}<input data-c="p:${k}" id="p-${k}" ${type === 'date' ? 'type="date"' : 'inputmode="decimal"'} value="${esc(v ?? '')}"></label>`;
   const signed = conn?.refresh;
-  return `<header class="hero"><div><div class="top"><span>Coach</span></div><h1 class="mid">${p.protein} g protein and ${fmt(kcalTarget(t))} kcal today</h1><p>${fmt(p.base)} base, minus ${p.deficit} to lose fat, plus ${fmt(burn(t))} for training</p></div></header><div class="page cols"><div>
-<section class="sec"><h2 style="margin-bottom:12px">Goals</h2><div class="two">${inp('gkg', 'Goal weight, ' + p.unit, p.goal.kg ? kg(p.goal.kg) : '')}${inp('gfat', 'Goal body fat, %', p.goal.fat)}${inp('gby', 'By', p.goal.by, 'date')}${inp('protein', 'Protein, g a day', p.protein)}${inp('base', 'Base calories', p.base)}${inp('deficit', 'Daily deficit', p.deficit)}</div>
+  return `<header class="hero"><div><div class="top"><span>Coach</span></div><h1 class="mid">${p.protein} g protein and ${fmt(kcalTarget(t))} kcal today</h1><p>${dayBurn(t) ? 'About ' + fmt(Math.round(dayBurn(t).total / 10) * 10) + ' burned today, minus ' + p.deficit : fmt(p.base) + ' base, plus ' + fmt(Math.round(burn(t))) + ' for training, minus ' + p.deficit}</p></div></header><div class="page cols"><div>
+<section class="sec"><h2 style="margin-bottom:12px">Goals</h2><div class="two">${inp('gkg', 'Goal weight, ' + p.unit, p.goal.kg ? kg(p.goal.kg) : '')}${inp('gfat', 'Goal body fat, %', p.goal.fat)}${inp('glean', 'Goal lean, ' + p.unit, goalOf('lean') ? kg(goalOf('lean')) : '')}${inp('gby', 'By', p.goal.by, 'date')}${inp('km', 'On foot, km a day', p.km)}${inp('protein', 'Protein, g a day', p.protein)}${inp('base', 'Base without watch', p.base)}${inp('deficit', 'Daily deficit', p.deficit)}</div>
 <div style="margin-top:12px">${w ? `<div class="kv"><span>Weight now</span><b>${kg(w)} ${p.unit}${p.goal.kg ? ', ' + kg(Math.abs(w - p.goal.kg)) + (w > p.goal.kg ? ' to lose' : ' under goal') : ''}</b></div>` : ''}${f ? `<div class="kv"><span>Body fat now</span><b>${f.toFixed(1)}%</b></div>` : ''}<div class="kv"><span>Measured maintenance<br><span class="sub">from what you eat and how your weight moves</span></span><b>${m.kcal ? fmt(m.kcal) + ' kcal' : m.n + ' of 14 days logged'}</b></div></div></section>
 <section class="sec"><h2>Weekly check-in with Claude</h2><p class="sub" style="margin:6px 0 12px">Copies your last 14 days as text. Paste it into our chat.</p><button class="btn" data-a="copy">Copy my update</button><p class="msg" role="status" id="copied"></p></section>
 <section class="sec"><h2 style="margin-bottom:12px">Units</h2><div class="two"><label class="field">Body weight<select data-c="p:unit" id="p-unit">${['kg', 'lb'].map((u) => `<option${p.unit === u ? ' selected' : ''}>${u}</option>`).join('')}</select></label><label class="field">Gym weights<select data-c="p:gymUnit" id="p-gymUnit">${['lb', 'kg'].map((u) => `<option${p.gymUnit === u ? ' selected' : ''}>${u}</option>`).join('')}</select></label></div></section></div><div>
@@ -438,7 +466,7 @@ function render(topScroll) {
 function report() {
   const t = today(), p = P(), L = ['Health coach update, ' + t, `Weight ${kg(lastW())} ${p.unit} (7-day average), body fat ${lastF()?.toFixed(1) ?? '?'}%`, `Goal: ${p.goal.kg ? kg(p.goal.kg) + ' ' + p.unit : 'not set'}, ${p.goal.fat ? p.goal.fat + '%' : ''} by ${p.goal.by || '?'}`, `Targets: ${p.protein} g protein, base ${p.base} kcal, deficit ${p.deficit}`, `Measured maintenance: ${measured().kcal || 'not enough data'}`, 'Hard sets in 7 days: ' + MG.map((m) => m + ' ' + r1(volume(7)[m]) + '/' + p.targets[m]).join(', '), ''];
   for (let i = 13; i >= 0; i--) { const d = add(t, -i), f = get('food', d), x = get('diary', d), w = get('weight', d), W = doneOn(d), a = [];
-    if (w?.kg) a.push(kg(w.kg) + ' ' + p.unit); if (f?.kcal) a.push(fmt(f.kcal) + ' kcal, ' + Math.round(f.protein || 0) + ' g protein');
+    if (w?.kg) a.push(kg(w.kg) + ' ' + p.unit); const mv = get('move', d); if (mv?.km) a.push(r1(mv.km) + ' km on foot'); if (mv?.resting) a.push('burned ' + fmt(Math.round(mv.resting + (mv.active || 0))) + ' kcal'); if (f?.kcal) a.push(fmt(f.kcal) + ' kcal, ' + Math.round(f.protein || 0) + ' g protein');
     W.forEach((q) => a.push(q.ex ? (q.title || TYPES[q.type]?.[0]) + ' ' + Math.round(q.min) + ' min: ' + q.ex.map((e) => ex(e.id)[0] + ' ' + e.sets.map((s) => (s[0] ? show(s[0]) + gu() + 'x' : '') + (s[1] ?? s[2] + 's')).join(' ')).join('; ') : q.type + ' ' + (q.km || '?') + ' km in ' + (q.min || '?') + ' min'));
     if (!W.length && planFor(d).note) a.push(planFor(d).note);
     if (x) { ['sleep', 'mood', 'creatine', 'caffeine', 'alcohol', 'cigarettes'].forEach((k) => x[k] && a.push(k + ' ' + x[k])); if (x.sore?.length) a.push('sore: ' + x.sore.join(', ')); if (x.note) a.push('note: ' + x.note); }
@@ -513,7 +541,7 @@ document.addEventListener('change', async (ev) => {
   if (c === 'protein' || c === 'kcal') { const o = { ...(get('food', d) || {}) }, n = num(v); if (n == null) delete o[c]; else o[c] = n; put('food', d, { ...o, at: new Date().toISOString() }); return; }
   if (c === 'file') { const f = el.files[0]; if (!f) return; try { const j = JSON.parse(await f.text()); if (j.app !== 'health-coach' || !Array.isArray(j.docs)) throw 0; let n = 0; for (const [k, x] of j.docs) if (!D[k] || D[k].x || j.docs.length && !j.starter) { D[k] = { d: x, u: Date.now() + (++clock) / 1000, s: 1 }; n++; } saveDocs(); later(); preview = null; flash = n + ' entries loaded.'; } catch { flash = 'That file is not a starter file or backup from this app.'; } render(); return; }
   if (c.startsWith('p:')) { const k = c.slice(2), p = P(), n = num(v), K = (x) => x && p.unit === 'lb' ? x * LB : x;
-    if (k === 'gkg') setP({ goal: { ...p.goal, kg: K(n) } }); else if (k === 'gfat') setP({ goal: { ...p.goal, fat: n } }); else if (k === 'gby') setP({ goal: { ...p.goal, by: v || null } });
+    if (k === 'gkg') setP({ goal: { ...p.goal, kg: K(n) } }); else if (k === 'glean') setP({ goal: { ...p.goal, lean: K(n) || null } }); else if (k === 'km') { if (n >= 1 && n <= 60) setP({ km: r1(n) }); } else if (k === 'gfat') setP({ goal: { ...p.goal, fat: n } }); else if (k === 'gby') setP({ goal: { ...p.goal, by: v || null } });
     else if (k === 'unit' || k === 'gymUnit') { setP({ [k]: v }); preview = null; }
     else if (n != null && ({ protein: n >= 40 && n <= 350, base: n >= 1500 && n <= 5000, deficit: n <= 750 })[k]) setP({ [k]: Math.round(n) });
     render(); }

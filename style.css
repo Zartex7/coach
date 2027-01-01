@@ -49,6 +49,9 @@ small,.sub{font-size:15px;color:var(--grey)}
 .crea{display:flex;align-items:center;gap:14px;width:100%;min-height:58px;margin-top:12px;padding:0 16px;background:var(--card);text-align:left}
 .crea b{flex:1;font-weight:600}.crea .box{width:30px;height:30px;border-color:var(--edge)}
 .crea.on .box{background:#1fae45;border-color:#1fae45}.crea.on .sub{color:#3ddc68}
+.gl{display:flex;justify-content:space-between;gap:12px;margin-top:12px;color:var(--grey)}.gl b{color:#fff;font-size:18px}
+.goal em{display:block;margin-top:10px;font:italic 900 24px/1 'Barlow Condensed','Arial Narrow',Arial,sans-serif;text-transform:uppercase;color:var(--gold)}.goal em.ok{color:#3ddc68}
+.bar.ok i{background:#1fae45}
 /* exercises */
 .ex{border-bottom:1px solid var(--line)}
 .exh{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;text-align:left}
