@@ -39,6 +39,16 @@ small,.sub{font-size:15px;color:var(--grey)}
 .bar{height:18px;background:#26262f;margin:10px 4px 0;overflow:hidden;transform:skewX(-16deg);border:2px solid #fff}
 .bar i{display:block;height:100%;background:var(--fire)}
 .bar.k i{background:linear-gradient(90deg,#ff6a00,#f0101a)}
+.fb{display:grid;gap:10px;justify-items:center;background:var(--card);padding:14px 8px}
+.pair{display:flex;gap:12px;align-items:flex-end;justify-content:center;width:100%;min-height:186px}
+.pair>div{display:grid;justify-items:center;gap:6px;width:60px;font-weight:600;font-size:16px;white-space:nowrap}
+.pair i{display:block;width:42px;background:#55555f;transform:skewX(-6deg)}
+.pair .tg{background:#3a3a46;border:2px solid #fff}
+.pair .ok{background:#1fae45}.pair .no{background:#e5202a}
+.fb em{font:italic 900 22px/1 'Barlow Condensed','Arial Narrow',Arial,sans-serif;text-transform:uppercase;color:var(--grey)}.fb em.ok{color:#3ddc68}.fb em.no{color:#ff6b70}
+.crea{display:flex;align-items:center;gap:14px;width:100%;min-height:58px;margin-top:12px;padding:0 16px;background:var(--card);text-align:left}
+.crea b{flex:1;font-weight:600}.crea .box{width:30px;height:30px;border-color:var(--edge)}
+.crea.on .box{background:#1fae45;border-color:#1fae45}.crea.on .sub{color:#3ddc68}
 /* exercises */
 .ex{border-bottom:1px solid var(--line)}
 .exh{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;text-align:left}
