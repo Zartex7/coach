@@ -352,7 +352,55 @@ function vBody() {
 <section class="sec">${bodySvg(col, sel)}<div class="leg">${[['#1d35d8', 'On target'], ['#93a1f0', 'Building'], ['#ffd91f', 'Needs work'], ...(p.protect.length ? [['#a3a6b4', 'Protected']] : [])].map(([c, l]) => `<span><i style="background:${c}"></i>${l}</span>`).join('')}</div></section>
 <section class="sec"><div class="row"><h2>Trained vs target</h2><span class="sub">dashed line is target</span></div>${radar(pc)}</section></div><div>
 <section class="sec"><div class="row"><h2>Train next</h2><span class="sub">hard sets, done of target</span></div>${rank.map((m) => `<button class="mus${m === sel ? ' on' : ''}" data-a="mus" data-v="${m}" aria-pressed="${m === sel}"><b>${cap(m)}</b><span class="bar"><i style="width:${Math.min(100, pc(m) * 100)}%;background:${col(m)}"></i></span><span>${r1(v[m])} / ${Math.round(tg(m))}</span></button>`).join('')}<p class="msg">${best.length ? 'You usually train ' + sel + ' with: ' + esc(best.join(', ').toLowerCase()) + '.' : ''}</p></section>
-<section class="sec"><div class="row"><h2>${ml[metric]}</h2><span class="sub">${metric === 'fat' ? '%' : P().unit}, 7-day average</span></div><div class="seg" style="margin-bottom:10px">${Object.entries(ml).map(([k, l]) => `<button data-a="metric" data-v="${k}" class="${metric === k ? 'on' : ''}">${l}</button>`).join('')}</div>${line(trend(range, metric), { label: ml[metric] + ' trend' })}<div class="seg" style="margin-top:10px">${[[56, '8 weeks'], [365, '1 year'], [0, 'All']].map(([k, l]) => `<button data-a="range" data-v="${k}" class="${range === k ? 'on' : ''}">${l}</button>`).join('')}</div></section></div></div>`;
+<section class="sec"><div class="row"><h2>${ml[metric]}</h2><span class="sub">${metric === 'fat' ? '%' : P().unit}, 7-day average</span></div><div class="seg" style="margin-bottom:10px">${Object.entries(ml).map(([k, l]) => `<button data-a="metric" data-v="${k}" class="${metric === k ? 'on' : ''}">${l}</button>`).join('')}</div>${line(trend(range, metric), { label: ml[metric] + ' trend' })}<div class="seg" style="margin-top:10px">${[[56, '8 weeks'], [365, '1 year'], [0, 'All']].map(([k, l]) => `<button data-a="range" data-v="${k}" class="${range === k ? 'on' : ''}">${l}</button>`).join('')}</div></section>${photoSec()}</div></div>`;
+}
+/* ---------- progress photos: private storage, opened only with your login ---------- */
+const POSES = { front: 'Front', side: 'Side', back: 'Back' };
+let pose = 'front', pdate = null, pa = null, pb = null, pmsg = '', pbusy = false;
+const urls = {};
+const photos = () => all('photo').filter((x) => x.pose === pose && x.path);
+const photoUrl = (path) => conn.url + '/storage/v1/object/authenticated/photos/' + path;
+async function fresh() { for (let i = 0; i < 40 && Date.now() > conn.exp; i++) { sync(); await new Promise((r) => setTimeout(r, 250)); } }
+async function shrink(file) {
+  const u = URL.createObjectURL(file);
+  try {
+    const im = new Image(); im.src = u; await im.decode();
+    const k = Math.min(1, 1440 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    const b = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.84)); if (!b) throw 0; return b;
+  } catch { throw new Error('This photo could not be opened. Try a JPG, or add it from your iPhone.'); } finally { URL.revokeObjectURL(u); }
+}
+async function showPhotos() {
+  for (const el of document.querySelectorAll('img[data-p]')) {
+    const path = el.dataset.p; if (urls[path] || !conn?.refresh) continue;
+    try {
+      const store = 'caches' in window ? await caches.open('coach-photos') : null; let r = await store?.match(photoUrl(path));
+      if (!r) { await fresh(); r = await fetch(photoUrl(path), { headers: { apikey: conn.key, Authorization: 'Bearer ' + conn.token } }); if (!r.ok) throw 0; await store?.put(photoUrl(path), r.clone()); }
+      urls[path] = URL.createObjectURL(await r.blob());
+      document.querySelectorAll(`img[data-p="${path}"]`).forEach((x) => { x.src = urls[path]; });
+    } catch { el.alt = 'Could not load this photo. Check your connection.'; }
+  }
+}
+async function addPhoto(file) {
+  const d = pdate || today(), id = d + '-' + pose, was = get('photo', id), mine = pose;
+  if (was && !confirm('Replace your ' + mine + ' photo from ' + long(d) + '?')) return render();
+  pbusy = true; pmsg = 'Saving photo'; render();
+  try {
+    const b = await shrink(file), path = conn.uid + '/' + id + '-' + Date.now().toString(36) + '.jpg';
+    await fresh(); await api('/storage/v1/object/photos/' + path, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: b });
+    urls[path] = URL.createObjectURL(b); put('photo', id, { date: d, pose: mine, path }); pb = id; if (pa === id) pa = null; pmsg = 'Photo saved.'; pdate = null;
+    if (was) await wipe(was.path).catch(() => {});
+  } catch (e) { pmsg = e instanceof TypeError ? 'You are offline. The photo was not saved, try again when connected.' : 'The photo was not saved. ' + e.message; }
+  pbusy = false; render();
+}
+async function wipe(path) { await fresh(); await api('/storage/v1/object/photos/' + path, { method: 'DELETE', body: '{}' }); if (urls[path]) { URL.revokeObjectURL(urls[path]); delete urls[path]; } if ('caches' in window) (await caches.open('coach-photos')).delete(photoUrl(path)); }
+function photoSec() {
+  const L = photos(), B = L.find((x) => x.id === pb) || L[L.length - 1], A1 = L.find((x) => x.id === pa && x !== B) || L.find((x) => x !== B), lab = (d) => at(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const card = (x, c, l) => `<figure class="ph"><img data-p="${x.path}" alt="${POSES[x.pose]} photo, ${lab(x.date)}"${urls[x.path] ? ` src="${urls[x.path]}"` : ''}><figcaption>${L.length > 1 ? `<select data-c="${c}" aria-label="${l} photo">${L.map((y) => `<option value="${y.id}"${y === x ? ' selected' : ''}>${lab(y.date)}</option>`).join('')}</select>` : `<b>${lab(x.date)}</b>`}<span class="sub">${avg(x.date) ? kg(avg(x.date)) + ' ' + P().unit : 'No weight that week'}</span><button class="sub" data-a="delphoto" data-v="${x.id}">Delete</button></figcaption></figure>`;
+  const n = A1 && B ? Math.abs(gap(A1.date, B.date)) : 0, w = n && avg(A1.date) && avg(B.date) ? avg(B.date) - avg(A1.date) : null;
+  return `<section class="sec"><div class="row"><h2>Progress photos</h2><span class="sub">private, only your login</span></div><div class="seg" style="margin-bottom:12px">${Object.entries(POSES).map(([k, l]) => `<button data-a="pose" data-v="${k}" class="${pose === k ? 'on' : ''}" aria-pressed="${pose === k}">${l}</button>`).join('')}</div>
+${B ? `<div class="two phs">${A1 ? card(A1, 'pa', 'First') : ''}${card(B, 'pb', 'Second')}</div>${n ? `<p style="margin-top:12px;font-weight:600">${n < 14 ? n + (n === 1 ? ' day' : ' days') : Math.round(n / 7) + ' weeks'} apart${w == null ? '' : ', ' + (Math.abs(w) < 0.05 ? 'same weight' : kg(Math.abs(w)) + ' ' + P().unit + (w < 0 ? ' lighter' : ' heavier'))}</p>` : ''}` : `<p class="sub">No ${pose} photo yet. Use the same spot, light and distance each time, ideally every 2 to 4 weeks.</p>`}
+${conn?.refresh ? `<label class="field" style="margin:16px 0 12px">Photo taken on<input type="date" data-c="pdate" max="${today()}" value="${pdate || today()}"></label><label class="btn file${pbusy ? ' off' : ''}">${pbusy ? 'Saving' : 'Add ' + pose + ' photo'}<input type="file" accept="image/*" data-c="photo"${pbusy ? ' disabled' : ''}></label>` : '<p class="msg">Sign in on the Coach tab to add photos.</p>'}<p class="msg" role="status">${esc(pmsg)}</p></section>`;
 }
 let code = '';
 function vCoach() {
@@ -373,6 +421,7 @@ function render(topScroll) {
   $('#view').innerHTML = { today: vToday, plan: vPlan, diary: vDiary, body: vBody, coach: vCoach }[tab]();
   $('#nav').innerHTML = TABS.map(([k, l]) => `<button data-go="${k}" class="${k === tab ? 'on' : ''}"${k === tab ? ' aria-current="page"' : ''}>${l}</button>`).join('');
   if (topScroll) scrollTo(0, 0);
+  if (tab === 'body') showPhotos();
 }
 function report() {
   const t = today(), p = P(), L = ['Health coach update, ' + t, `Weight ${kg(lastW())} ${p.unit} (7-day average), body fat ${lastF()?.toFixed(1) ?? '?'}%`, `Goal: ${p.goal.kg ? kg(p.goal.kg) + ' ' + p.unit : 'not set'}, ${p.goal.fat ? p.goal.fat + '%' : ''} by ${p.goal.by || '?'}`, `Targets: ${p.protein} g protein, base ${p.base} kcal, deficit ${p.deficit}`, `Measured maintenance: ${measured().kcal || 'not enough data'}`, 'Hard sets in 7 days: ' + MG.map((m) => m + ' ' + r1(volume(7)[m]) + '/' + p.targets[m]).join(', '), ''];
@@ -421,10 +470,12 @@ const A = {
   mood(b) { editDiary({ mood: +b.dataset.v }); render(); },
   sore(b) { const s = (get('diary', dday || today()) || {}).sore || [], v = b.dataset.v; editDiary({ sore: s.includes(v) ? s.filter((x) => x !== v) : [...s, v] }); render(); },
   period(b) { period = +b.dataset.v; render(); }, mus(b) { sel = b.dataset.v; render(); }, metric(b) { metric = b.dataset.v; render(); }, range(b) { range = +b.dataset.v; render(); },
+  pose(b) { pose = b.dataset.v; pa = pb = null; pmsg = ''; render(); },
+  async delphoto(b) { const x = get('photo', b.dataset.v); if (!x || !confirm('Delete this photo from ' + long(x.date) + '? It cannot be recovered.')) return; try { await wipe(x.path); drop('photo', b.dataset.v); pmsg = 'Photo deleted.'; } catch (e) { pmsg = e instanceof TypeError ? 'You are offline. Nothing was deleted.' : 'Could not delete it. ' + e.message; } render(); },
   copy() { copy(report(), '#copied'); }, cp(b) { copy(b.dataset.v, '#cpmsg'); },
   async sync() { $('#syncstate').textContent = 'Syncing'; await sync(); render(); },
   code(b) { copy('coach:' + btoa(conn.url + '|' + conn.key), '#syncstate'); },
-  signout() { if (!confirm('Sign out and remove your data from this device? Synced data stays in your database.')) return; if (Object.values(D).some((v) => v.s) && !confirm('Some entries have not synced yet and will be lost. Continue?')) return; ['hc.conn', 'hc.docs', 'hc.cursor', 'hc.draft'].forEach(store.del); conn = null; D = {}; cache = {}; cursor = null; draft = null; code = ''; msg = ''; state = ''; render(true); },
+  signout() { if (!confirm('Sign out and remove your data from this device? Synced data stays in your database.')) return; if (Object.values(D).some((v) => v.s) && !confirm('Some entries have not synced yet and will be lost. Continue?')) return; ['hc.conn', 'hc.docs', 'hc.cursor', 'hc.draft'].forEach(store.del); Object.keys(urls).forEach((k) => { URL.revokeObjectURL(urls[k]); delete urls[k]; }); if ('caches' in window) caches.delete('coach-photos'); pa = pb = null; pmsg = ''; conn = null; D = {}; cache = {}; cursor = null; draft = null; code = ''; msg = ''; state = ''; render(true); },
   async newcode() { const c = [...crypto.getRandomValues(new Uint8Array(24))].map((x) => x.toString(16).padStart(2, '0')).join(''); try { await sync(); await api('/rest/v1/rpc/set_sync_code', { method: 'POST', body: JSON.stringify({ code: c }) }); code = c; msg = ''; } catch (e) { msg = 'Could not create a code: ' + e.message; } render(); },
   backup() { const b = new Blob([JSON.stringify({ app: 'health-coach', v: 1, docs: Object.entries(D).filter(([, v]) => !v.x).map(([k, v]) => [k, v.d]) })], { type: 'application/json' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'health-coach-backup-' + today() + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
   more30() { restEnd += 30000; }, skip() { rest(0); },
@@ -441,6 +492,9 @@ document.addEventListener('change', async (ev) => {
   if (c === 'pick') { if (!v) return; const s = session(), m = ex(v)[3], n = suggest(v, 3, m === 't' ? 60 : 10); if (picking === 'new') { s.ex.push(n); picking = null; keepOpen(s.ex.length - 1); } else { const i = picking; n.open = true; s.ex[i] = suggest(v, s.ex[i].sets.length, m === 't' ? 60 : s.ex[i].reps); picking = null; keepOpen(i); } return; }
   if (c === 'day') { const old = planFor(el.dataset.d); put('plan', el.dataset.d, { type: v, fixed: 1, checked: 1, ...(v === 'run' ? { km: old.km || P().runs[0] } : {}), note: v === old.type ? old.note || '' : 'Changed by you' }); preview = null; render(); return; }
   if (c === 'sleep') { const n = num(v); if (n == null || n <= 24) editDiary({ sleep: n }); return; }
+  if (c === 'photo') { if (el.files[0]) addPhoto(el.files[0]); return; }
+  if (c === 'pdate') { pdate = v && v <= today() ? v : null; render(); return; }
+  if (c === 'pa') { pa = v; render(); return; } if (c === 'pb') { pb = v; render(); return; }
   if (c === 'note') { editDiary({ note: v }); return; }
   if (c === 'kg') { const n = num(v), k = n && P().unit === 'lb' ? n * LB : n, o = get('weight', d) || {}; if (k && (k < 30 || k > 300)) { el.value = ''; return; } if (k) put('weight', d, { ...o, kg: Math.round(k * 100) / 100 }); else drop('weight', d); return; }
   if (c === 'protein' || c === 'kcal') { const o = { ...(get('food', d) || {}) }, n = num(v); if (n == null) delete o[c]; else o[c] = n; put('food', d, { ...o, at: new Date().toISOString() }); return; }
