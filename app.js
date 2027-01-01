@@ -322,7 +322,7 @@ function vToday() {
   else { sub = p.type === 'run' ? 'About ' + minutes(p) + ' minutes, easy enough to talk' : 'About ' + minutes(p) + ' minutes'; main = `<div class="sec">${cardio(p.type, p.km)}</div>`; }
   const f = get('food', t) || {}, kt = kcalTarget(t);
   const di = get('diary', t);
-  const bits = di ? [di.caffeine ? di.caffeine + (di.caffeine === 1 ? ' coffee' : ' coffees') : '', di.mood ? 'mood ' + di.mood + ' of 5' : '', di.sore?.length ? di.sore.join(', ') + ' sore' : ''].filter(Boolean).join(', ') : '';
+  const bits = di ? [di.caffeine ? di.caffeine + (di.caffeine === 1 ? ' coffee' : ' coffees') : '', di.mood ? 'mood ' + di.mood + ' of 5' : '', di.nails ? (di.nails === 'bit' ? 'bit my nails' : 'nails safe') : '', di.sore?.length ? di.sore.join(', ') + ' sore' : ''].filter(Boolean).join(', ') : '';
   return `<header class="hero main"><div><div class="top"><span>${pr.start && t >= pr.start ? `<b class="rd">Round ${gap(pr.start, t) + 1}</b>` : ''}${long(t)}</span>${di?.sleep ? `<span class="slept">Slept<b>${di.sleep} h</b></span>` : ''}</div><h1>${fin ? 'Victory' : draft ? TYPES[type][0] : title(p)}</h1><p>${esc(sub)}</p>${act}</div></header>
 <div class="page cols"><div>${main}</div><div>
 <section class="sec"><div class="row"><h2>This week</h2><button class="sub" data-go="plan">See plan</button></div>${weekBars()}</section>
@@ -344,7 +344,7 @@ function goalSec(k, name) {
 }
 function footSec() {
   const m = get('move', today()), g = P().km, k = m?.km, hit = k >= g;
-  return `<section class="sec goal"><div class="row"><h2>On foot</h2><span class="sub">from Apple Health</span></div><div class="gl"><span>Today <b>${k == null ? 'no data yet' : r1(k) + ' km'}</b></span>${m?.steps ? `<span>Steps <b>${fmt(Math.round(m.steps))}</b></span>` : ''}<span>Target <b>${g} km</b></span></div><div class="bar${hit ? ' ok' : ''}"><i style="width:${Math.min(100, (k || 0) / g * 100)}%"></i></div><em class="${hit ? 'ok' : ''}">${hit ? 'Target hit' : r1(g - (k || 0)) + ' km to go'}</em></section>`;
+  return `<section class="sec goal"><div class="row"><h2>On foot</h2></div><div class="gl"><span>Today <b>${k == null ? 'no data yet' : r1(k) + ' km'}</b></span><span>Target <b>${g} km</b></span></div><div class="bar${hit ? ' ok' : ''}"><i style="width:${Math.min(100, (k || 0) / g * 100)}%"></i></div><em class="${hit ? 'ok' : ''}">${hit ? 'Target hit' : r1(g - (k || 0)) + ' km to go'}</em></section>`;
 }
 const burnLine = (d) => { const b = dayBurn(d), q = P().deficit; return b ? `<p class="msg">Burned so far: ${fmt(Math.round(b.rest))} resting + ${fmt(Math.round(b.act))} active. Your target is the full day, about ${fmt(Math.round(b.total / 10) * 10)}, minus ${q}.</p>` : `<p class="msg">Target is an estimate, minus ${q}, until your watch calories arrive.</p>`; };
 const CREATINE = 5; // grams a day
@@ -372,16 +372,17 @@ function vDiary() {
   const d = dday || today(), x = get('diary', d) || {}, w = get('weight', d) || {}, f = get('food', d) || {};
   const step = (k, l, u) => `<div class="step"><span>${l}<small>${u}</small></span><button data-a="less" data-k="${k}" aria-label="One less, ${l}">−</button><span class="num">${x[k] || 0}</span><button data-a="more" data-k="${k}" aria-label="One more, ${l}">+</button></div>`;
   const days = [...Array(7)].map((_, i) => add(d, i - 6)), rd = days.map((q) => get('diary', q) || {});
-  const line7 = (l, k) => `<div class="grid7"><b>${l}</b>${rd.map((r) => { const v = r[k], c = !v ? '#1d1d25' : k === 'creatine' ? '#1fae45' : k === 'mood' ? (v >= 4 ? '#FFC400' : v === 3 ? '#70420f' : '#b3121a') : k === 'sleep' ? (v < 6 ? '#b3121a' : '#70420f') : v <= 2 ? '#70420f' : '#b3121a'; return `<span style="background:${c};color:${c === '#FFC400' || c === '#1fae45' ? '#000' : '#FFF'}">${k === 'creatine' ? (v ? CHECK : '') : v ?? ''}</span>`; }).join('')}</div>`;
+  const line7 = (l, k) => `<div class="grid7"><b>${l}</b>${rd.map((r) => { const v = r[k], c = !v ? '#1d1d25' : k === 'nails' ? (v === 'bit' ? '#b3121a' : '#1fae45') : k === 'creatine' ? '#1fae45' : k === 'mood' ? (v >= 4 ? '#FFC400' : v === 3 ? '#70420f' : '#b3121a') : k === 'sleep' ? (v < 6 ? '#b3121a' : '#70420f') : v <= 2 ? '#70420f' : '#b3121a'; return `<span style="background:${c};color:${c === '#FFC400' || c === '#1fae45' ? '#000' : '#FFF'}">${k === 'creatine' ? (v ? CHECK : '') : k === 'nails' ? (v === 'bit' ? '✕' : v ? CHECK : '') : v ?? ''}</span>`; }).join('')}</div>`;
   const inp = (id, l, v, mode = 'decimal') => `<label class="field">${l}<input id="${id}" data-c="${id}" inputmode="${mode}" value="${esc(v ?? '')}"></label>`;
   return `<header class="hero"><div><div class="top"><button data-a="dprev" style="min-height:44px">Previous</button><span style="align-self:center">${long(d)}</span><button data-a="dnext" style="min-height:44px"${d >= today() ? ' disabled hidden' : ''}>Next</button></div><h1>Diary</h1><p>Soreness and short sleep can change today's plan.</p></div></header><div class="page cols"><div>
 <section style="padding-top:12px">${step('caffeine', 'Caffeine', 'coffees or equivalent')}${step('alcohol', 'Alcohol', 'drinks')}${step('cigarettes', 'Cigarettes', 'smoked')}</section>
 <section class="sec"><h2>Creatine</h2>${creatine(x)}</section>
+<section class="sec"><div class="row"><h2>Nails</h2><span class="sub">${x.nails === 'bit' ? 'Bad day. Hands off tomorrow.' : x.nails ? 'Good, keep it up' : 'Did you bite them?'}</span></div><div class="seg" style="margin-top:12px">${[['ok', 'Did not bite', '#1fae45', '#000'], ['bit', 'I bit them', '#b3121a', '#fff']].map(([v, l, c, k]) => `<button data-a="nails" data-v="${v}" aria-pressed="${x.nails === v}"${x.nails === v ? ` style="background:${c};color:${k}"` : ''}>${l}</button>`).join('')}</div></section>
 <section class="sec"><div class="row"><h2>Mood</h2><span class="sub">${['', 'Rough', 'Low', 'Okay', 'Good', 'Great'][x.mood || 0]}</span></div><div class="five">${[1, 2, 3, 4, 5].map((v) => `<button data-a="mood" data-v="${v}" class="${x.mood === v ? 'on' : ''}" aria-pressed="${x.mood === v}" aria-label="Mood ${v} of 5">${v}</button>`).join('')}</div></section>
 <section class="sec"><h2>Where are you sore?</h2><div class="tools">${MG.map((g) => `<button class="chip${x.sore?.includes(g) ? ' on' : ''}" data-a="sore" data-v="${g}" aria-pressed="${!!x.sore?.includes(g)}">${cap(g)}</button>`).join('')}</div></section></div><div>
 <section class="sec"><h2 style="margin-bottom:12px">Numbers</h2><div class="two">${inp('sleep', 'Sleep, hours', x.sleep)}${inp('kg', 'Weight, ' + P().unit, w.kg ? kg(w.kg) : '')}${inp('protein', 'Protein, g', f.protein != null ? r1(f.protein) : '')}${inp('kcal', 'Calories', f.kcal != null ? Math.round(f.kcal) : '')}</div></section>
 <section class="sec"><label class="field" style="font-size:22px">Note<textarea id="note" data-c="note" rows="3" placeholder="Energy, pain, travel, a busy day at work">${esc(x.note)}</textarea></label><p class="msg">Everything here saves by itself.</p></section>
-<section class="sec"><h2 style="margin-bottom:12px">7 days</h2><div class="grid7"><b></b>${days.map((q) => `<span style="font-weight:400;font-size:14px;color:#b9b9c6">${dn(q)}</span>`).join('')}</div>${line7('Creatine', 'creatine')}${line7('Caffeine', 'caffeine')}${line7('Alcohol', 'alcohol')}${line7('Cigarettes', 'cigarettes')}${line7('Mood', 'mood')}${line7('Sleep', 'sleep')}</section></div></div>`;
+<section class="sec"><h2 style="margin-bottom:12px">7 days</h2><div class="grid7"><b></b>${days.map((q) => `<span style="font-weight:400;font-size:14px;color:#b9b9c6">${dn(q)}</span>`).join('')}</div>${line7('Creatine', 'creatine')}${line7('Nails', 'nails')}${line7('Caffeine', 'caffeine')}${line7('Alcohol', 'alcohol')}${line7('Cigarettes', 'cigarettes')}${line7('Mood', 'mood')}${line7('Sleep', 'sleep')}</section></div></div>`;
 }
 function vBody() {
   const v = volume(period), p = P(), tg = (m) => p.targets[m] * period / 7, pc = (m) => v[m] / tg(m), prot = (m) => p.protect.includes(m);
@@ -472,7 +473,7 @@ function report() {
     if (w?.kg) a.push(kg(w.kg) + ' ' + p.unit); const mv = get('move', d); if (mv?.km) a.push(r1(mv.km) + ' km on foot'); if (mv?.resting) a.push('burned ' + fmt(Math.round(mv.resting + (mv.active || 0))) + ' kcal'); if (f?.kcal) a.push(fmt(f.kcal) + ' kcal, ' + Math.round(f.protein || 0) + ' g protein');
     W.forEach((q) => a.push(q.ex ? (q.title || TYPES[q.type]?.[0]) + ' ' + Math.round(q.min) + ' min: ' + q.ex.map((e) => ex(e.id)[0] + ' ' + e.sets.map((s) => (s[0] ? show(s[0]) + gu() + 'x' : '') + (s[1] ?? s[2] + 's')).join(' ')).join('; ') : q.type + ' ' + (q.km || '?') + ' km in ' + (q.min || '?') + ' min'));
     if (!W.length && planFor(d).note) a.push(planFor(d).note);
-    if (x) { ['sleep', 'mood', 'creatine', 'caffeine', 'alcohol', 'cigarettes'].forEach((k) => x[k] && a.push(k + ' ' + x[k])); if (x.sore?.length) a.push('sore: ' + x.sore.join(', ')); if (x.note) a.push('note: ' + x.note); }
+    if (x) { ['sleep', 'mood', 'creatine', 'caffeine', 'alcohol', 'cigarettes'].forEach((k) => x[k] && a.push(k + ' ' + x[k])); if (x.nails) a.push(x.nails === 'bit' ? 'bit nails' : 'did not bite nails'); if (x.sore?.length) a.push('sore: ' + x.sore.join(', ')); if (x.note) a.push('note: ' + x.note); }
     L.push(dn(d) + ' ' + d + ': ' + (a.join(' | ') || 'nothing logged')); }
   return L.join('\n');
 }
@@ -512,6 +513,7 @@ const A = {
   less(b) { const x = get('diary', dday || today()) || {}; editDiary({ [b.dataset.k]: Math.max(0, (x[b.dataset.k] || 0) - 1) }); render(); },
   creatine() { editDiary({ creatine: (get('diary', dday || today()) || {}).creatine ? 0 : CREATINE }); render(); },
   mood(b) { editDiary({ mood: +b.dataset.v }); render(); },
+  nails(b) { const v = b.dataset.v; editDiary({ nails: (get('diary', dday || today()) || {}).nails === v ? null : v }); render(); },
   sore(b) { const s = (get('diary', dday || today()) || {}).sore || [], v = b.dataset.v; editDiary({ sore: s.includes(v) ? s.filter((x) => x !== v) : [...s, v] }); render(); },
   period(b) { period = +b.dataset.v; render(); }, mus(b) { sel = b.dataset.v; render(); }, metric(b) { metric = b.dataset.v; render(); }, range(b) { range = +b.dataset.v; render(); },
   pose(b) { pose = b.dataset.v; pa = pb = null; pmsg = ''; render(); },
