@@ -286,9 +286,9 @@ let picking = null;
 const picker = (l) => `<label class="field" style="margin-top:12px">${l}<select data-c="pick" id="pick"><option value="">Choose an exercise</option>${MG.map((m) => `<optgroup label="${cap(m)}">${Object.entries(LIB).filter(([, e]) => e[1].split(' ')[0] === m).map(([id, e]) => `<option value="${id}">${esc(e[0])}</option>`).join('')}</optgroup>`).join('')}</select></label>`;
 function weekBars() {
   const m = monday(today());
-  return `<div class="week">${[...Array(7)].map((_, i) => { const d = add(m, i), dl = doneOn(d), p = dl.length ? dl[0] : planFor(d), min = dl.length ? dl.reduce((s, w) => s + (w.min || 0), 0) : minutes(p), n = dl.length > 1 ? dl.length + ' done' : p.type === 'run' ? (p.km || 0) + ' km' : p.type === 'rest' ? 'Rest' : cap(p.type || 'gym');
+  return `<div class="week">${[...Array(7)].map((_, i) => { const d = add(m, i), dl = doneOn(d), p = dl.length ? dl[0] : planFor(d), min = dl.length ? dl.reduce((s, w) => s + (w.min || 0), 0) : minutes(p), n = dl.length > 1 ? dl.length + ' done' : p.type === 'run' ? r1(p.km || 0) + ' km' : p.type === 'rest' ? 'Rest' : cap(p.type || 'gym');
     const c = dl.length || d === today() ? '#FFC400' : p.type === 'run' ? '#a34a00' : p.type === 'rest' ? '#33333d' : '#8f1118';
-    return `<div><span>${min ? Math.round(min) + "'" : ''}</span><i style="height:${Math.max(4, Math.min(110, min * 0.9))}px;background:${c}">${dl.length && min > 25 ? CHECK : ''}</i><span>${n}</span><span>${dn(d)}</span></div>`; }).join('')}</div>`;
+    return `<div${d === today() ? ' class="tod"' : ''}><span>${min ? Math.round(min) + "'" : ''}</span><i style="height:${Math.max(4, Math.min(110, min * 0.9))}px;background:${c}">${dl.length && min > 25 ? CHECK : ''}</i><span>${n}</span><span>${d === today() ? 'Today' : dn(d)}</span></div>`; }).join('')}</div>`;
 }
 function vToday() {
   const t = today(), p = planFor(t), pr = P(), live = !!draft?.t0, type = draft ? draft.type : p.type, done = doneOn(t);
@@ -308,7 +308,7 @@ function vToday() {
   const f = get('food', t) || {}, kt = kcalTarget(t), pl = Math.round(pr.protein - (f.protein || 0)), kl = Math.round(kt - (f.kcal || 0));
   const di = get('diary', t), w8 = trend(56);
   const bits = di ? [di.caffeine ? di.caffeine + (di.caffeine === 1 ? ' coffee' : ' coffees') : '', di.mood ? 'mood ' + di.mood + ' of 5' : '', di.sore?.length ? di.sore.join(', ') + ' sore' : ''].filter(Boolean).join(', ') : '';
-  return `<header class="hero main"><div><div class="top"><span>${pr.start && t >= pr.start ? `<b class="rd">Round ${workouts().filter((w) => w.date >= pr.start && w.date < t).length + 1}</b>` : ''}${long(t)}</span><span>${di?.sleep ? 'Slept ' + di.sleep + ' h' : ''}</span></div><h1>${fin ? 'Victory' : draft ? TYPES[type][0] : title(p)}</h1><p>${esc(sub)}</p>${act}</div></header>
+  return `<header class="hero main"><div><div class="top"><span>${pr.start && t >= pr.start ? `<b class="rd">Round ${workouts().filter((w) => w.date >= pr.start && w.date < t).length + 1}</b>` : ''}${long(t)}</span>${di?.sleep ? `<span class="slept">Slept<b>${di.sleep} h</b></span>` : ''}</div><h1>${fin ? 'Victory' : draft ? TYPES[type][0] : title(p)}</h1><p>${esc(sub)}</p>${act}</div></header>
 <div class="page cols"><div>${main}</div><div>
 <section class="sec"><div class="row"><h2>This week</h2><button class="sub" data-go="plan">See plan</button></div>${weekBars()}</section>
 <section class="sec"><div class="row"><h2>Food</h2><span class="sub">${f.at ? 'Last updated: ' + (iso(new Date(f.at)) === t ? new Date(f.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : 'earlier') : 'Nothing yet today'}</span></div><div class="two"><div><div class="num">${Math.abs(pl)} g</div><div class="sub">protein ${pl < 0 ? 'over' : 'left of'} ${pr.protein} g</div><div class="bar"><i style="width:${Math.min(100, (f.protein || 0) / pr.protein * 100)}%"></i></div></div><div><div class="num">${fmt(Math.abs(kl))}</div><div class="sub">kcal ${kl < 0 ? 'over' : 'left of'} ${fmt(kt)}</div><div class="bar k"><i style="width:${Math.min(100, (f.kcal || 0) / kt * 100)}%"></i></div></div></div></section>
