@@ -134,7 +134,9 @@ async function pull() {
 /* ---------- training logic ---------- */
 const template = (t) => get('template', t)?.ex || TPL[t] || [];
 const workouts = () => all('workout');
-const doneOn = (d) => workouts().filter((w) => w.date === d);
+// A planned walk is done when Apple Health reaches the distance target. Nothing is logged by hand.
+const walked = (d) => { const m = get('move', d); return m?.km >= P().km && planFor(d).type === 'walk' ? [{ date: d, type: 'walk', km: r1(m.km), min: Math.round(m.km * 12) }] : []; };
+const doneOn = (d) => { const a = workouts().filter((w) => w.date === d); return a.length ? a : walked(d); };
 // A walk never hides or replaces the session planned that day.
 const sess = (d) => { const a = doneOn(d), b = a.filter((w) => w.type !== 'walk'); return b.length || !['rest', 'walk'].includes(planFor(d).type) ? b : a; };
 const isDone = (d, t) => doneOn(d).some((w) => w.type === t || (isGym(t) && w.ex));
@@ -154,7 +156,7 @@ function adapt() {
   const p = P(), t = today(); if (!p.start || t < p.start || draft) return;
   const mon = monday(t), days = [...Array(7)].map((_, i) => add(mon, i));
   const past = days.filter((d) => d < t && d >= p.start), left = days.filter((d) => d >= t);
-  const missed = past.filter((d) => { const q = planFor(d); return q.type !== 'rest' && !isDone(d, q.type); }).sort((a, b) => isGym(planFor(b).type) - isGym(planFor(a).type));
+  const missed = past.filter((d) => { const q = planFor(d); return !['rest', 'walk'].includes(q.type) && !isDone(d, q.type); }).sort((a, b) => isGym(planFor(b).type) - isGym(planFor(a).type));
   for (const d of missed) {
     const q = planFor(d), free = left.find((x) => planFor(x).type === 'rest' && !planFor(x).fixed);
     if (free) put('plan', free, { type: q.type, km: q.km, note: 'Moved from ' + dn(d), fixed: 1 });
@@ -308,7 +310,7 @@ function vToday() {
   const fin = !draft && p.type !== 'rest' && isDone(t, p.type);
   let sub = '', act = '', main = '';
   const nx = next ? 'Next: ' + title(planFor(next)) + ', ' + dn(next) : '';
-  const any = `<div class="sec"><h2>Do something else</h2><div class="tools">${[...GYM, 'run', 'walk', 'soccer', 'bike'].map((x) => `<button class="chip" data-a="other" data-t="${x}">${SHORT[x]}</button>`).join('')}</div>${manual ? cardio(manual) : ''}</div>`;
+  const any = `<div class="sec"><h2>Do something else</h2><div class="tools">${[...GYM, 'run', 'soccer', 'bike'].map((x) => `<button class="chip" data-a="other" data-t="${x}">${SHORT[x]}</button>`).join('')}</div>${manual ? cardio(manual) : ''}</div>`;
   if (fin) { sub = nx; main = any; }
   else if (isGym(type)) {
     const all = session().ex, n = all.reduce((s, e) => s + e.sets.length, 0), k = all.reduce((s, e) => s + e.sets.filter((x) => x.on).length, 0);
@@ -316,6 +318,7 @@ function vToday() {
     act = live ? '' : '<button class="btn" data-a="start">Fight</button>';
     main = `<div style="padding-top:8px">${exercises(session(), live)}</div>` + (live ? '<div class="sec"><button class="btn" data-a="finish">Finish session</button><button class="btn alt" style="margin-top:10px" data-a="cancel">Discard</button></div>' : '');
   } else if (p.type === 'rest') { sub = p.before && pr.start ? 'Your plan starts ' + long(pr.start) : nx || 'Recover well'; main = any; }
+  else if (p.type === 'walk') { sub = P().km + ' km on foot today'; main = '<div class="sec"><p class="msg">Steps and km come from Apple Health. There is nothing to log.</p></div>' + any; }
   else { sub = p.type === 'run' ? 'About ' + minutes(p) + ' minutes, easy enough to talk' : 'About ' + minutes(p) + ' minutes'; main = `<div class="sec">${cardio(p.type, p.km)}</div>`; }
   const f = get('food', t) || {}, kt = kcalTarget(t);
   const di = get('diary', t);
@@ -341,7 +344,7 @@ function goalSec(k, name) {
 }
 function footSec() {
   const m = get('move', today()), g = P().km, k = m?.km, hit = k >= g;
-  return `<section class="sec goal"><div class="row"><h2>On foot</h2><span class="sub">${m?.steps ? fmt(Math.round(m.steps)) + ' steps' : 'walks and runs'}</span></div><div class="gl"><span>Today <b>${k == null ? 'no data yet' : r1(k) + ' km'}</b></span><span>Target <b>${g} km</b></span></div><div class="bar${hit ? ' ok' : ''}"><i style="width:${Math.min(100, (k || 0) / g * 100)}%"></i></div><em class="${hit ? 'ok' : ''}">${hit ? 'Target hit' : r1(g - (k || 0)) + ' km to go'}</em></section>`;
+  return `<section class="sec goal"><div class="row"><h2>On foot</h2><span class="sub">from Apple Health</span></div><div class="gl"><span>Today <b>${k == null ? 'no data yet' : r1(k) + ' km'}</b></span>${m?.steps ? `<span>Steps <b>${fmt(Math.round(m.steps))}</b></span>` : ''}<span>Target <b>${g} km</b></span></div><div class="bar${hit ? ' ok' : ''}"><i style="width:${Math.min(100, (k || 0) / g * 100)}%"></i></div><em class="${hit ? 'ok' : ''}">${hit ? 'Target hit' : r1(g - (k || 0)) + ' km to go'}</em></section>`;
 }
 const burnLine = (d) => { const b = dayBurn(d), q = P().deficit; return b ? `<p class="msg">Burned so far: ${fmt(Math.round(b.rest))} resting + ${fmt(Math.round(b.act))} active. Your target is the full day, about ${fmt(Math.round(b.total / 10) * 10)}, minus ${q}.</p>` : `<p class="msg">Target is an estimate, minus ${q}, until your watch calories arrive.</p>`; };
 const CREATINE = 5; // grams a day
