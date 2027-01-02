@@ -379,10 +379,16 @@ function goalSec(k, name) {
   else if (last) bar = '<p class="msg">Set a target in Coach to see what is missing.</p>';
   return `<section class="sec goal"><div class="row"><h2>${name}</h2><span class="sub">${old ? 'last measured ' + at(last[0]).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''}</span></div>${chart(k, g)}${bar}</section>`;
 }
-// Strain: today's active calories against your hardest day in four weeks. Sleep: time asleep against the goal.
+// Strain: active calories plus gym sets, against your hardest day in four weeks. Sleep: time asleep against the goal.
 // Recovery: heart rate variability and resting heart rate against your own average when they are available, otherwise sleep, yesterday's effort and soreness.
 const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)));
-function strain(d) { const m = get('move', d); if (m?.active == null) return null; return clamp(m.active / Math.max(1000, ...all('move').filter((x) => x.id < d && x.id >= add(d, -28)).map((x) => x.active || 0)) * 100); }
+// Lifting burns few calories for the effort, so each hard set adds points: big muscles more than arms, core and calves.
+const SETP = { quads: 25, hamstrings: 25, glutes: 25, back: 25, chest: 18, shoulders: 18 };
+const gymLoad = (d) => workouts().filter((w) => w.date === d && w.ex).reduce((a, w) => a + w.ex.reduce((b, e) => { const t = topW(e.sets); return b + e.sets.filter((x) => !t || (x[0] || 0) >= t * 0.75).length * Math.max(...ex(e.id)[1].split(' ').map((m) => SETP[m] || 10)); }, 0), 0);
+function strain(d) {
+  const load = (x) => (get('move', x)?.active || 0) + gymLoad(x); if (get('move', d)?.active == null && !gymLoad(d)) return null;
+  return clamp(load(d) / Math.max(1000, ...[...Array(28)].map((_, i) => load(add(d, -1 - i)))) * 100);
+}
 function scores(d) {
   const di = get('diary', d) || {}, y = add(d, -1), ys = strain(y), sl = di.sleep ? clamp(di.sleep / P().sleep * 100) : null, m = get('move', d) || {};
   const base = (k) => { const v = all('move').filter((x) => x.id < d && x.id >= add(d, -28) && x[k]).map((x) => x[k]); return v.length >= 5 ? mean(v) : null; }, hb = base('hrv'), rb = base('rhr');
