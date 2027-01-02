@@ -292,7 +292,7 @@ function chart(k, goal) {
   const pts = !st.a ? cut : c.body ? trend(st.p, k) : cut.map(([d]) => [d, mean(raw.filter((x) => x[0] > add(d, -7) && x[0] <= d).map((x) => x[1]))]);
   const g = goal === undefined ? c.g?.() : goal, o = { label: c.n + ', ' + (st.a ? '7-day average' : 'single days'), goal: g, f: c.f, s: c.s, r: c.f === hm ? 66 : 48 };
   const seg = (a, L, on) => `<div class="seg sm">${L.map(([v, l]) => `<button data-a="${a}" data-k="${k}" data-v="${v}" class="${on === v ? 'on' : ''}" aria-pressed="${on === v}">${l}</button>`).join('')}</div>`;
-  return `${cut.length ? `<p class="avgl">Average <b>${c.f(mean(cut.map((x) => x[1])))}${c.u ? c.u() : ''}</b></p>` : ''}${!st.a && !c.body && st.p && st.p <= 30 && cut.length ? bars(cut, st.p, o) : line(pts, o)}${seg('cp', PER, st.p)}${seg('cm', [[0, 'Single days'], [1, '7-day average']], st.a)}`;
+  return `${cut.length ? `<p class="avgl">Average <b>${c.f(mean(cut.map((x) => x[1])))}${c.u ? c.u() : ''}</b></p>` : ''}${!st.a && !c.body && st.p && st.p <= 30 && cut.length ? bars(cut, st.p, o) : line(pts, o)}${seg('cper', PER, st.p)}${seg('cm', [[0, 'Single days'], [1, '7-day average']], st.a)}`;
 }
 function trend(days, key = 'kg') {
   const w = weights().filter((x) => key === 'kg' || x.ok); if (!w.length) return [];
@@ -602,7 +602,7 @@ const A = {
   mood(b) { editDiary({ mood: +b.dataset.v }); render(); },
   nails(b) { const v = b.dataset.v; editDiary({ nails: (get('diary', dday || today()) || {}).nails === v ? null : v }); render(); },
   sore(b) { const s = (get('diary', dday || today()) || {}).sore || [], v = b.dataset.v; editDiary({ sore: s.includes(v) ? s.filter((x) => x !== v) : [...s, v] }); render(); },
-  period(b) { period = +b.dataset.v; render(); }, mus(b) { sel = b.dataset.v; render(); }, metric(b) { metric = b.dataset.v; render(); }, cp(b) { setCh(b.dataset.k, { p: +b.dataset.v }); }, cm(b) { setCh(b.dataset.k, { a: +b.dataset.v }); }, dtrend(b) { dtrend = b.dataset.v; render(); },
+  period(b) { period = +b.dataset.v; render(); }, mus(b) { sel = b.dataset.v; render(); }, metric(b) { metric = b.dataset.v; render(); }, cper(b) { setCh(b.dataset.k, { p: +b.dataset.v }); }, cm(b) { setCh(b.dataset.k, { a: +b.dataset.v }); }, dtrend(b) { dtrend = b.dataset.v; render(); },
   pose(b) { pose = b.dataset.v; pa = pb = null; pmsg = ''; render(); },
   async delphoto(b) { const x = get('photo', b.dataset.v); if (!x || !confirm('Delete this photo from ' + long(x.date) + '? It cannot be recovered.')) return; try { await wipe(x.path); drop('photo', b.dataset.v); pmsg = 'Photo deleted.'; } catch (e) { pmsg = e instanceof TypeError ? 'You are offline. Nothing was deleted.' : 'Could not delete it. ' + e.message; } render(); },
   copy() { copy(report(), '#copied'); }, cp(b) { copy(b.dataset.v, '#cpmsg'); },
