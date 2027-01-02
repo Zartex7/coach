@@ -282,7 +282,7 @@ function line(pts, o = {}) {
   const lab = (d) => at(d).toLocaleDateString(LC(), x1 - x0 > 2e10 ? { month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' });
   const e = pts[pts.length - 1];
   const gy = g == null ? 0 : Y(g), ty = Math.abs(gy - Y(e[1])) < 17 ? Y(e[1]) + (gy >= Y(e[1]) ? 17 : -17) : gy;
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label)}">${o.shade && g != null ? shade(path, W - R, gy) : `<path d="${path}L${W - R} 126L0 126Z" fill="#3a1706"/>`}${o.delta && g != null ? arrow(W - R + 40, Y(e[1]), ty, o.delta) : ''}<path d="${path}" fill="none" stroke="#FFC400" stroke-width="3" stroke-linejoin="round"/>${g == null ? '' : `<line x1="0" x2="${W - R}" y1="${gy}" y2="${gy}" stroke="#3ddc68" stroke-width="2" stroke-dasharray="6 5"/><text x="${W - R + 10}" y="${ty + 5}" font-size="14" font-weight="700" fill="#3ddc68">${F(g)}</text>`}<circle cx="${W - R}" cy="${Y(e[1])}" r="5" fill="#FFC400"/><text x="${W - R + 10}" y="${Y(e[1]) + 5}" font-size="16" font-weight="700" fill="#FFF">${F(e[1])}</text><text x="0" y="${Math.max(10, Math.min(...pts.filter((p) => X(p[0]) < 46).map((p) => Y(p[1]))) - 9)}" font-size="14" font-weight="600" fill="#FFF">${F(pts[0][1])}</text><text x="0" y="145" font-size="13" fill="#b9b9c6">${lab(pts[0][0])}</text><text x="${W - R}" y="145" text-anchor="end" font-size="13" fill="#b9b9c6">${lab(e[0])}</text></svg>`;
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.label)}">${o.shade && g != null ? shade(path, W - R, gy) : `<path d="${path}L${W - R} 126L0 126Z" fill="#3a1706"/>`}${o.delta && g != null ? arrow(W - R + 43, Y(e[1]), ty, o.delta) : ''}<path d="${path}" fill="none" stroke="#FFC400" stroke-width="3" stroke-linejoin="round"/>${g == null ? '' : `<line x1="0" x2="${W - R}" y1="${gy}" y2="${gy}" stroke="#3ddc68" stroke-width="2" stroke-dasharray="6 5"/><text x="${W - R + 10}" y="${ty + 5}" font-size="14" font-weight="700" fill="#3ddc68">${F(g)}</text>`}<circle cx="${W - R}" cy="${Y(e[1])}" r="5" fill="#FFC400"/><text x="${W - R + 10}" y="${Y(e[1]) + 5}" font-size="16" font-weight="700" fill="#FFF">${F(e[1])}</text><text x="0" y="${Math.max(10, Math.min(...pts.filter((p) => X(p[0]) < 46).map((p) => Y(p[1]))) - 9)}" font-size="14" font-weight="600" fill="#FFF">${F(pts[0][1])}</text><text x="0" y="145" font-size="13" fill="#b9b9c6">${lab(pts[0][0])}</text><text x="${W - R}" y="145" text-anchor="end" font-size="13" fill="#b9b9c6">${lab(e[0])}</text></svg>`;
 }
 // Green above the target, red below it.
 function shade(path, w, gy) {
@@ -591,7 +591,7 @@ function linkGoals(k, v) {
   if (k === 'kg' || k === 'lean') g.fat = x1(100 * (1 - g.lean / g.kg)); else if (k === 'fat') g.kg = x1(g.lean / (1 - g.fat / 100));
   if (k === 'kg' || k === 'fat') g.protein = Math.round(g.kg * 2.1 / 5) * 5;
   if (k === 'deficit') { const e = energy(g); if (e > 0 && v > 0) g.by = add(today(), Math.max(1, Math.round(e / v))); } else { const n = needed(g); if (n != null) g.deficit = Math.max(0, n); }
-  const bad = !(g.fat >= 8 && g.fat <= 45) ? 'That would mean ' + g.fat + '% body fat. Choose a target between 8% and 45%.' : tall() && g.kg / tall() ** 2 < 18.5 ? 'That weight is below the healthy range for your height.' : g.by && gap(today(), g.by) < 7 ? 'Pick a date at least a week away.' : '';
+  const bad = !(g.fat >= 8 && g.fat <= 45) ? 'These numbers do not fit together: body fat must stay between 8% and 45%.' : tall() && g.kg / tall() ** 2 < 18.5 ? 'That weight is below the healthy range for your height.' : g.by && gap(today(), g.by) < 7 ? 'Pick a date at least a week away.' : '';
   prop = { k, was, next: g, bad, fast: !bad && g.deficit > 500 };
 }
 const GL = { kg: 'Goal weight', fat: 'Goal body fat', lean: 'Goal lean mass', by: 'Date', deficit: 'Daily deficit', protein: 'Protein' };
@@ -1028,8 +1028,16 @@ kcal a day is a lot and puts muscle at risk.|kcal al giorno sono tante e mettono
 Use 400 kcal and move the date|Usa 400 kcal e sposta la data
 Apply|Applica
 Cancel|Annulla
-That would mean|Significherebbe avere il
-body fat. Choose a target between 8% and 45%.|di grasso. Scegli un obiettivo tra 8% e 45%.
+These numbers do not fit together: body fat must stay between 8% and 45%.|Questi numeri non stanno insieme: il grasso deve restare tra 8% e 45%.
+No front|Nessuna frontale
+No side|Nessuna laterale
+No back|Nessuna di schiena
+30 minutes less|30 minuti in meno
+30 minutes more|30 minuti in più
+Half a km less|Mezzo km in meno
+Half a km more|Mezzo km in più
+One less|Uno in meno
+One more|Uno in più
 That weight is below the healthy range for your height.|Quel peso è sotto l'intervallo sano per la tua altezza.
 Pick a date at least a week away.|Scegli una data ad almeno una settimana da oggi.
 Measured maintenance|Mantenimento misurato
