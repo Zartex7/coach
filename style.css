@@ -52,6 +52,14 @@ small,.sub{font-size:15px;color:var(--grey)}
 .gl{display:flex;justify-content:space-between;gap:12px;margin-top:12px;color:var(--grey)}.gl b{color:#fff;font-size:18px}
 .goal em{display:block;margin-top:10px;font:italic 900 24px/1 'Barlow Condensed','Arial Narrow',Arial,sans-serif;text-transform:uppercase;color:var(--gold)}.goal em.ok{color:#3ddc68}
 .bar.ok i{background:#1fae45}
+/* rings, charts, water */
+.rings{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;max-width:520px;margin:0 auto;padding-top:24px;text-align:center}.rings svg{display:block;width:100%;height:auto}.rings b{display:block;margin-top:6px;font-weight:600;color:var(--grey)}
+.rn{font:italic 900 29px 'Barlow Condensed','Arial Narrow',Arial,sans-serif;fill:#fff}
+.avgl{color:var(--grey);margin:10px 0 8px}.avgl b{color:#fff;font-size:18px}.chartless{padding:26px 0}
+.seg.sm{margin:10px 4px 0}.seg.sm button{min-height:44px;font-size:17px}
+.bar.water i{background:linear-gradient(90deg,#7cc4ff,#2f7df0)}.bar.water.ok i{background:#1fae45}
+.hm{display:grid;grid-template-columns:1fr auto 1.1fr auto;gap:5px;align-items:center}.hm input{padding:0 6px;text-align:center}.hm span{font-weight:400;font-size:14px;color:var(--grey);margin-top:6px}
+.grid7 small{color:inherit;font-size:12px}
 /* exercises */
 .ex{border-bottom:1px solid var(--line)}
 .exh{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;text-align:left}
