@@ -134,3 +134,10 @@ a{color:var(--gold)}
  .hero::before,.hero.main::before{right:max(20px,calc(50% - 540px));opacity:1}.hero h1.mid{max-width:none}
  #nav{justify-content:center;grid-template-columns:repeat(5,120px)}
 }
+.week>div>b{font-size:13px;font-weight:700}.week .leg{margin:0}
+.chg{display:block;min-height:44px;margin-top:10px;font-weight:700;color:var(--gold);text-decoration:underline;text-align:left;text-shadow:0 0 6px #000}
+.edit{background:var(--card);border-left:4px solid var(--gold);padding:16px;margin:10px 0 16px}.edit>b{display:block;margin-top:14px;font-weight:600}.edit>b:first-child{margin-top:0}.edit>.btn{margin-top:14px}
+.edit .step{margin-top:8px;border:0}.edit .step input{width:72px;height:44px;margin:0 8px;border:1px solid var(--edge);border-radius:3px;background:var(--bg);text-align:center;font-size:18px;font-weight:600}
+.step .hrs{width:112px;font-size:26px;white-space:nowrap}
+.warn{color:#ffb04d}
+.gl,.row{flex-wrap:wrap}
